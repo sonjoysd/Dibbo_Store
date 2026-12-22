@@ -279,6 +279,7 @@
     <button class="admin-tab" data-admin-tab="orders" type="button">🧾 Orders</button>
     <button class="admin-tab" data-admin-tab="offers" type="button">🎟 Offers</button>
     <button class="admin-tab" data-admin-tab="complaints" type="button">💬 Problems</button>
+    <button class="admin-tab" data-admin-tab="owners" type="button">👥 Owners</button>
     <button class="admin-tab" data-admin-tab="settings" type="button">⚙️ Settings</button>
   </div>
 
@@ -349,6 +350,24 @@
     </div>
   </section>
 
+  <!-- Owner invitations -->
+  <section id="adminTab-owners" class="admin-tabpanel" hidden>
+    <div class="admin-section" id="ownerInviteSection">
+      <h4>Invite another owner</h4>
+      <p>Create a one-time QR invitation. The invited person must verify their email before an owner account is created.</p>
+      <button class="btn btn-primary" id="createOwnerInviteBtn" type="button">＋ Create owner invitation</button>
+      <p class="form-error" id="ownerInviteError" hidden></p>
+      <div id="ownerInviteResult" class="owner-invite-result" hidden>
+        <img id="ownerInviteQr" alt="QR code for the owner invitation">
+        <div>
+          <p>Scan this QR code to open the invitation. It can be used once.</p>
+          <a id="ownerInviteLink" target="_blank" rel="noopener noreferrer">Open invitation link</a>
+          <p id="ownerInviteExpiry"></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- Settings -->
   <section id="adminTab-settings" class="admin-tabpanel" hidden>
     <div class="panel-head"><h4>Shop Settings</h4></div>
@@ -361,6 +380,28 @@
       <button class="btn btn-primary" type="submit">Save Settings</button>
     </form>
   </section>
+</dialog>
+
+<!-- owner invitation signup -->
+<dialog class="modal" id="ownerInviteSignupModal">
+  <form method="dialog" class="modal-head-row"><button class="iconbtn" aria-label="Close">✕</button></form>
+  <p class="kicker">OWNER INVITATION</p>
+  <h3>Join the shop team</h3>
+  <p class="modal-sub">Verify your email to create an owner account. This invitation can only be used once.</p>
+  <form id="ownerInviteEmailForm">
+    <label>Email<input id="ownerInviteEmail" type="email" required maxlength="100" autocomplete="email"></label>
+    <p class="form-error" id="ownerInviteEmailError" hidden></p>
+    <button class="btn btn-primary btn-block" type="submit">Send verification code →</button>
+  </form>
+  <form id="ownerInviteVerifyForm" hidden>
+    <p id="ownerInviteEmailNotice" class="modal-sub"></p>
+    <label>Verification code<input id="ownerInviteCode" inputmode="numeric" autocomplete="one-time-code" required minlength="6" maxlength="6" pattern="[0-9]{6}"></label>
+    <label>Full name<input id="ownerInviteName" required maxlength="100" autocomplete="name"></label>
+    <label>Password<input id="ownerInvitePassword" type="password" required minlength="8" autocomplete="new-password"></label>
+    <p class="form-error" id="ownerInviteVerifyError" hidden></p>
+    <button class="btn btn-primary btn-block" type="submit">Verify & create owner account →</button>
+    <button class="btn btn-ghost btn-block" id="ownerInviteResendBtn" type="button">Send a new code</button>
+  </form>
 </dialog>
 
 <!-- Admin Product Modal -->

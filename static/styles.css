@@ -352,6 +352,10 @@ dialog.modal-full{width:min(1100px,96vw);max-height:90vh;overflow:auto}
 .admin-section{
   background:var(--paper);border:var(--line);border-radius:var(--radius);padding:16px;margin-bottom:16px}
 .admin-section h4{font-size:1rem;margin-bottom:12px;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.08em}
+.owner-invite-result{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-top:18px}
+.owner-invite-result img{width:220px;height:220px;background:#fff;border:var(--line);border-radius:12px;padding:10px}
+.owner-invite-result a{display:inline-block;margin:8px 0;color:var(--leaf);font-weight:700;overflow-wrap:anywhere}
+.owner-invite-result p{margin:6px 0}
 .low-stock-item{
   display:flex;align-items:center;justify-content:space-between;gap:12px;
   padding:12px;background:var(--card);border:var(--line);border-radius:var(--radius-sm);margin-bottom:8px}

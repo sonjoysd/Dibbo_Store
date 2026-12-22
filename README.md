@@ -95,6 +95,35 @@ Use the seeded owner account to open the owner dashboard:
 
 Change or remove demo credentials before deploying this application publicly. This project is configured for local development and is not production-hardened by default.
 
+## Inviting another owner
+
+An existing owner can open the **Owners** tab in the admin portal and create a one-time QR invitation. The link expires after 24 hours. The invitee must verify their email with a six-digit code before an owner account is created; codes expire after 10 minutes, allow five attempts, and may be resent once per minute.
+
+Configure an SMTP server with STARTTLS and set `DIBBO_PUBLIC_URL` before creating invitations. The invitation token is placed in the URL fragment so it is not sent in HTTP requests or server access logs. Set these environment variables before starting the app:
+
+| Variable | Purpose |
+| --- | --- |
+| `DIBBO_PUBLIC_URL` | Public base URL embedded in invitation QR codes (for example, `http://127.0.0.1:5000` for local testing) |
+| `DIBBO_SMTP_HOST` | SMTP server hostname |
+| `DIBBO_SMTP_PORT` | SMTP STARTTLS port (defaults to `587`) |
+| `DIBBO_SMTP_USER` | SMTP username, if authentication is required |
+| `DIBBO_SMTP_PASSWORD` | SMTP password, if authentication is required |
+| `DIBBO_SMTP_FROM` | Sender email address |
+
+For example, in Windows PowerShell:
+
+```powershell
+$env:DIBBO_PUBLIC_URL = "http://127.0.0.1:5000"
+$env:DIBBO_SMTP_HOST = "smtp.example.com"
+$env:DIBBO_SMTP_PORT = "587"
+$env:DIBBO_SMTP_USER = "your-smtp-user"
+$env:DIBBO_SMTP_PASSWORD = "your-smtp-password"
+$env:DIBBO_SMTP_FROM = "shop@example.com"
+python app.py
+```
+
+Keep real SMTP credentials out of source control. The app reports a setup error if email delivery is not configured.
+
 ## Project structure
 
 ```text

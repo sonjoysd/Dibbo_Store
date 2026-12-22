@@ -4,14 +4,21 @@ Dibbo Store — family shop web app (Flask + SQLite).
 Run:  python app.py   ->  http://127.0.0.1:5000
 Owner login (seeded): owner@dibbostore.com / dibbo1234
 """
+import base64
 import hashlib
 import hmac
 import os
 import secrets
+import smtplib
 import sqlite3
 from datetime import datetime, timedelta
+from email.message import EmailMessage
 from functools import wraps
+from io import BytesIO
+from urllib.parse import urlencode, urlsplit
 
+import qrcode
+from qrcode.image.svg import SvgPathImage
 from flask import Flask, g, jsonify, render_template, request, session
 
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dibbo.db")
@@ -158,6 +165,70 @@ def validate_csrf(token):
     return token and hmac.compare_digest(token, session.get("csrf_token", ""))
 
 
+# ---------------------------------------------------------------- owner invitations
+
+OWNER_INVITE_HOURS = 24
+OWNER_CODE_MINUTES = 10
+OWNER_CODE_RESEND_SECONDS = 60
+OWNER_CODE_MAX_ATTEMPTS = 5
+
+
+def digest_owner_invite(token):
+    return hmac.new(
+        app.secret_key.encode(), f"owner-invite:{token}".encode(), hashlib.sha256
+    ).hexdigest()
+
+
+def active_owner_invite(token):
+    if not isinstance(token, str) or not token or len(token) > 128:
+        return None
+    invite = query("SELECT * FROM owner_invites WHERE token_hash = ?",
+                   (digest_owner_invite(token),), one=True)
+    if not invite or invite["used_at"]:
+        return None
+    try:
+        if datetime.fromisoformat(invite["expires_at"]) <= datetime.now():
+            return None
+    except ValueError:
+        return None
+    return invite
+
+
+def owner_code_value(invite_id, email, code):
+    return f"owner-code:{invite_id}:{email}:{code}"
+
+
+def send_owner_verification_email(email, code):
+    host = os.environ.get("DIBBO_SMTP_HOST", "").strip()
+    sender = os.environ.get("DIBBO_SMTP_FROM", "").strip()
+    username = os.environ.get("DIBBO_SMTP_USER", "").strip()
+    password = os.environ.get("DIBBO_SMTP_PASSWORD", "")
+    try:
+        port = int(os.environ.get("DIBBO_SMTP_PORT", "587"))
+    except ValueError as exc:
+        raise ValueError("Email delivery is misconfigured; ask the shop owner to check SMTP settings.") from exc
+    if not host or not sender or (username and not password) or (password and not username):
+        raise ValueError("Email verification is not configured; ask the shop owner to set up SMTP.")
+    if not 1 <= port <= 65535:
+        raise ValueError("Email delivery is misconfigured; ask the shop owner to check SMTP settings.")
+
+    message = EmailMessage()
+    message["Subject"] = "Your Dibbo Store owner verification code"
+    message["From"] = sender
+    message["To"] = email
+    message.set_content(
+        f"Your verification code is {code}. It expires in {OWNER_CODE_MINUTES} minutes. "
+        "If you did not request owner access, you can ignore this email."
+    )
+    with smtplib.SMTP(host, port, timeout=10) as server:
+        server.ehlo()
+        server.starttls()
+        server.ehlo()
+        if username:
+            server.login(username, password)
+        server.send_message(message)
+
+
 # ---------------------------------------------------------------- notifications
 
 def notify(kind, message, product_id=None):
@@ -245,6 +316,22 @@ CREATE TABLE IF NOT EXISTS notifications (
     product_id INTEGER,
     is_read INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS owner_invites (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    token_hash TEXT UNIQUE NOT NULL,
+    created_by INTEGER NOT NULL REFERENCES users(id),
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    used_at TEXT
+);
+CREATE TABLE IF NOT EXISTS owner_verifications (
+    invite_id INTEGER PRIMARY KEY REFERENCES owner_invites(id),
+    email TEXT NOT NULL,
+    code_hash TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    sent_at TEXT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS complaints (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -506,6 +593,182 @@ def bootstrap():
         products=[dict(p) for p in products],
         offers=[dict(o) for o in offers],
     )
+
+
+@app.post("/api/admin/owner-invites")
+@owner_required
+def create_owner_invite(user):
+    base_url = os.environ.get("DIBBO_PUBLIC_URL", "").strip().rstrip("/")
+    try:
+        parsed_url = urlsplit(base_url)
+        valid_url = (
+            parsed_url.scheme in ("http", "https")
+            and parsed_url.hostname
+            and not parsed_url.username
+            and not parsed_url.password
+            and parsed_url.path in ("", "/")
+            and not parsed_url.query
+            and not parsed_url.fragment
+            and parsed_url.port != 0
+        )
+    except ValueError:
+        valid_url = False
+    if not valid_url:
+        return jsonify(error="Set DIBBO_PUBLIC_URL to the store's public URL before creating an invitation."), 503
+
+    token = secrets.token_urlsafe(32)
+    now = datetime.now()
+    expires_at = now + timedelta(hours=OWNER_INVITE_HOURS)
+    execute(
+        "INSERT INTO owner_invites (token_hash, created_by, created_at, expires_at) VALUES (?, ?, ?, ?)",
+        (digest_owner_invite(token), user["id"], now.isoformat(timespec="seconds"),
+         expires_at.isoformat(timespec="seconds")),
+    )
+    invite_url = f"{base_url}/#{urlencode({'owner_invite': token})}"
+    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=8, border=4)
+    qr.add_data(invite_url)
+    qr.make(fit=True)
+    image = qr.make_image(image_factory=SvgPathImage)
+    buffer = BytesIO()
+    image.save(buffer)
+    qr_data_url = "data:image/svg+xml;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+    return jsonify(invite_url=invite_url, qr_data_url=qr_data_url,
+                   expires_at=expires_at.isoformat(timespec="seconds"))
+
+
+@app.post("/api/owner-invites/request-code")
+def request_owner_verification_code():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error="Invalid verification request."), 400
+    token = data.get("token")
+    email = data.get("email")
+    if not isinstance(email, str):
+        return jsonify(error="Enter a valid email address."), 400
+    email = email.strip().lower()
+    if (not email or len(email) > 100 or "@" not in email
+            or any(char.isspace() for char in email)):
+        return jsonify(error="Enter a valid email address."), 400
+
+    invite = active_owner_invite(token)
+    if not invite:
+        return jsonify(error="This owner invitation is invalid, expired, or already used."), 400
+    if query("SELECT id FROM users WHERE email = ?", (email,), one=True):
+        return jsonify(error="An account with this email already exists. Log in with that account instead."), 409
+
+    existing = query("SELECT sent_at FROM owner_verifications WHERE invite_id = ?",
+                     (invite["id"],), one=True)
+    if existing:
+        try:
+            sent_at = datetime.fromisoformat(existing["sent_at"])
+            if datetime.now() - sent_at < timedelta(seconds=OWNER_CODE_RESEND_SECONDS):
+                return jsonify(error="Please wait a minute before requesting another code."), 429
+        except ValueError:
+            pass
+
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    try:
+        send_owner_verification_email(email, code)
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 503
+    except (OSError, smtplib.SMTPException):
+        app.logger.exception("Owner verification email could not be delivered")
+        return jsonify(error="Could not send the verification email. Please try again later."), 502
+
+    now = datetime.now()
+    execute("DELETE FROM owner_verifications WHERE invite_id = ?", (invite["id"],))
+    execute(
+        "INSERT INTO owner_verifications (invite_id, email, code_hash, expires_at, sent_at, attempts)"
+        " VALUES (?, ?, ?, ?, ?, 0)",
+        (invite["id"], email, hash_password(owner_code_value(invite["id"], email, code)),
+         (now + timedelta(minutes=OWNER_CODE_MINUTES)).isoformat(timespec="seconds"),
+         now.isoformat(timespec="seconds")),
+    )
+    return jsonify(ok=True, message="Verification code sent to your email.")
+
+
+@app.post("/api/owner-invites/redeem")
+def redeem_owner_invite():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error="Invalid invitation request."), 400
+    token = data.get("token")
+    email = data.get("email")
+    code = data.get("code")
+    name = data.get("name")
+    password = data.get("password")
+    if not all(isinstance(value, str) for value in (email, code, name, password)):
+        return jsonify(error="Complete all invitation fields."), 400
+    email = email.strip().lower()
+    code = code.strip()
+    name = name.strip()
+    if not name or len(name) > 100:
+        return jsonify(error="Please tell us your name."), 400
+    if len(password) < 8:
+        return jsonify(error="Password needs at least 8 characters."), 400
+    if len(code) != 6 or not code.isdigit():
+        return jsonify(error="Enter the six-digit verification code."), 400
+
+    conn = db()
+    conn.execute("BEGIN IMMEDIATE")
+    invite = active_owner_invite(token)
+    if not invite:
+        conn.rollback()
+        return jsonify(error="This owner invitation is invalid, expired, or already used."), 400
+    verification = query(
+        "SELECT * FROM owner_verifications WHERE invite_id = ? AND email = ?",
+        (invite["id"], email), one=True,
+    )
+    if not verification:
+        conn.rollback()
+        return jsonify(error="Request a verification code for this email first."), 400
+    try:
+        if datetime.fromisoformat(verification["expires_at"]) <= datetime.now():
+            conn.rollback()
+            return jsonify(error="That verification code has expired. Request a new one."), 400
+    except ValueError:
+        conn.rollback()
+        return jsonify(error="That verification code has expired. Request a new one."), 400
+    if verification["attempts"] >= OWNER_CODE_MAX_ATTEMPTS:
+        conn.rollback()
+        return jsonify(error="Too many incorrect codes. Request a new verification code."), 429
+    if not check_password(owner_code_value(invite["id"], email, code), verification["code_hash"]):
+        conn.execute(
+            "UPDATE owner_verifications SET attempts = attempts + 1 WHERE invite_id = ?",
+            (invite["id"],),
+        )
+        conn.commit()
+        return jsonify(error="That verification code is incorrect."), 400
+    if query("SELECT id FROM users WHERE email = ?", (email,), one=True):
+        conn.rollback()
+        return jsonify(error="An account with this email already exists. Log in with that account instead."), 409
+
+    now = datetime.now().isoformat(timespec="seconds")
+    try:
+        cursor = conn.execute(
+            "INSERT INTO users (name, email, password_hash, role, created_at)"
+            " VALUES (?, ?, ?, 'owner', ?)",
+            (name, email, hash_password(password), now),
+        )
+        user_id = cursor.lastrowid
+        updated = conn.execute(
+            "UPDATE owner_invites SET used_at = ? WHERE id = ? AND used_at IS NULL",
+            (now, invite["id"]),
+        )
+        if updated.rowcount != 1:
+            conn.rollback()
+            return jsonify(error="This owner invitation has already been used."), 409
+        conn.execute("DELETE FROM owner_verifications WHERE invite_id = ?", (invite["id"],))
+        conn.commit()
+    except sqlite3.IntegrityError:
+        conn.rollback()
+        return jsonify(error="An account with this email already exists. Log in with that account instead."), 409
+
+    user = query("SELECT * FROM users WHERE id = ?", (user_id,), one=True)
+    session["uid"] = user_id
+    session.permanent = True
+    app.permanent_session_lifetime = timedelta(days=REMEMBER_DAYS)
+    return jsonify(user=public_user(user), csrf_token=generate_csrf_token())
 
 
 @app.post("/api/register")

@@ -20,6 +20,8 @@ const state = {
   unread: 0,
   lastNotiId: 0,
   pollTimer: null,
+  ownerInviteToken: null,
+  ownerInviteEmail: null,
   // admin state
   adminStats: null,
   adminOrders: [],
@@ -79,13 +81,21 @@ function timeAgo(iso) {
 /* ---------------- portal routing ---------------- */
 function setUIForUser() {
   const u = state.user;
+  const canSeeNotifications = isAdminUser();
   // hide all portal indicators
   $("accountBtn").hidden = !!u;
   $("logoutBtn").hidden = !u;
   $("myOrdersBtn").hidden = !u || isAdminUser();
   $("adminBtn").hidden = true;
   $("userPortalBtn").hidden = true;
-  $("bellBtn").hidden = true;
+  document.querySelector('[data-admin-tab="owners"]').hidden = !u || u.role !== "owner";
+  $("bellBtn").hidden = !canSeeNotifications;
+  if (!canSeeNotifications) {
+    $("bellPanel").hidden = true;
+    $("bellCount").hidden = true;
+    $("bellList").replaceChildren();
+    state.unread = 0;
+  }
   $("cartBtn").hidden = isAdminUser() || (!u && !state.cart.length);
 
   if (u) {
@@ -152,6 +162,86 @@ function setupAuthModal() {
     closeUserPortal();
     toast("Logged out — come back soon! 👋");
   });
+}
+
+function setupOwnerInviteSignup() {
+  $("ownerInviteEmailForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const error = $("ownerInviteEmailError");
+    error.hidden = true;
+    try {
+      const email = $("ownerInviteEmail").value.trim().toLowerCase();
+      await api("/api/owner-invites/request-code", {
+        method: "POST",
+        body: { token: state.ownerInviteToken, email },
+      });
+      state.ownerInviteEmail = email;
+      $("ownerInviteEmailNotice").textContent = `Enter the six-digit code sent to ${email}.`;
+      $("ownerInviteEmailForm").hidden = true;
+      $("ownerInviteVerifyForm").hidden = false;
+      $("ownerInviteCode").focus();
+    } catch (err) {
+      error.textContent = err.message;
+      error.hidden = false;
+    }
+  });
+  $("ownerInviteVerifyForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const error = $("ownerInviteVerifyError");
+    error.hidden = true;
+    try {
+      const data = await api("/api/owner-invites/redeem", {
+        method: "POST",
+        body: {
+          token: state.ownerInviteToken,
+          email: state.ownerInviteEmail,
+          code: $("ownerInviteCode").value.trim(),
+          name: $("ownerInviteName").value.trim(),
+          password: $("ownerInvitePassword").value,
+        },
+      });
+      state.user = data.user;
+      state.ownerInviteToken = null;
+      state.ownerInviteEmail = null;
+      setUIForUser();
+      $("ownerInviteSignupModal").close();
+      e.target.reset();
+      $("ownerInviteEmailForm").reset();
+      $("ownerInviteEmailForm").hidden = false;
+      $("ownerInviteVerifyForm").hidden = true;
+      toast(`Owner account created. Welcome, ${data.user.name.split(" ")[0]}! 🧡`);
+      setTimeout(openAdminPortal, 200);
+    } catch (err) {
+      error.textContent = err.message;
+      error.hidden = false;
+    }
+  });
+  $("ownerInviteResendBtn").addEventListener("click", async () => {
+    const error = $("ownerInviteVerifyError");
+    error.hidden = true;
+    try {
+      await api("/api/owner-invites/request-code", {
+        method: "POST",
+        body: { token: state.ownerInviteToken, email: state.ownerInviteEmail },
+      });
+      $("ownerInviteCode").value = "";
+      toast("A new verification code was sent.");
+    } catch (err) {
+      error.textContent = err.message;
+      error.hidden = false;
+    }
+  });
+}
+
+function openOwnerInviteFromUrl() {
+  const params = new URLSearchParams(window.location.hash.slice(1));
+  const token = params.get("owner_invite");
+  if (!token) return;
+  state.ownerInviteToken = token;
+  params.delete("owner_invite");
+  const hash = params.toString();
+  history.replaceState(null, "", `${location.pathname}${location.search}${hash ? `#${hash}` : ""}`);
+  $("ownerInviteSignupModal").showModal();
 }
 
 function showForgotModal() {
@@ -823,9 +913,27 @@ async function loadAdminPortal() {
     renderAdminOffers();
     renderAdminComplaints();
     renderAdminSettings();
+    $("ownerInviteSection").hidden = state.user.role !== "owner";
   } catch (err) {
     toast(err.message, true);
   }
+}
+
+function setupOwnerInvites() {
+  $("createOwnerInviteBtn").addEventListener("click", async () => {
+    const error = $("ownerInviteError");
+    error.hidden = true;
+    try {
+      const invite = await api("/api/admin/owner-invites", { method: "POST", body: {} });
+      $("ownerInviteQr").src = invite.qr_data_url;
+      $("ownerInviteLink").href = invite.invite_url;
+      $("ownerInviteExpiry").textContent = `Expires ${new Date(invite.expires_at).toLocaleString()}.`;
+      $("ownerInviteResult").hidden = false;
+    } catch (err) {
+      error.textContent = err.message;
+      error.hidden = false;
+    }
+  });
 }
 
 function renderAdminDashboard() {
@@ -1290,6 +1398,7 @@ async function pollNotifications() {
   if (!state.user || (state.user.role !== "owner" && state.user.role !== "admin")) return;
   try {
     const data = await api("/api/notifications");
+    if (!isAdminUser()) return;
     const fresh = data.notifications.filter((n) => n.id > state.lastNotiId && !n.is_read);
     state.lastNotiId = Math.max(state.lastNotiId, ...data.notifications.map((n) => n.id), 0);
     state.unread = data.unread;
@@ -1433,6 +1542,7 @@ async function boot() {
   
   // Setup all modals
   setupAuthModal();
+  setupOwnerInviteSignup();
   setupResetModal();
   setupCheckout();
   setupTrack();
@@ -1442,6 +1552,7 @@ async function boot() {
   setupAdminProductForm();
   setupAdminOfferForm();
   setupAdminSettings();
+  setupOwnerInvites();
   
   // Portal tabs
   $("adminBtn").addEventListener("click", openAdminPortal);
@@ -1494,7 +1605,10 @@ async function boot() {
     renderShop();
   });
   
-  try { await refreshProducts(); } catch (err) { toast(err.message, true); }
+  try {
+    await refreshProducts();
+    openOwnerInviteFromUrl();
+  } catch (err) { toast(err.message, true); }
   renderCart();
 }
 
