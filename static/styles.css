@@ -103,6 +103,12 @@ h1 em,h2 em,h3 em{font-family:var(--font-display);font-style:italic;font-weight:
 .btn-mini{padding:5px 10px;font-size:.78rem;border-radius:9px;box-shadow:2px 2px 0 var(--ink)}
 .btn-mini:active{transform:translate(1px,1px);box-shadow:1px 1px 0 var(--ink)}
 .textbtn{background:none;border:0;font-weight:700;color:var(--leaf);text-decoration:underline;font-size:.85rem}
+.password-field{position:relative;display:block}
+.password-field input{width:100%;padding-right:48px}
+.password-toggle{position:absolute;top:50%;right:8px;display:grid;place-items:center;width:34px;height:34px;
+  transform:translateY(-50%);background:transparent;border:0;border-radius:8px;font-size:1.05rem}
+.password-toggle:hover{background:var(--paper-2)}
+.password-toggle:focus-visible{outline:2px solid var(--leaf);outline-offset:1px}
 
 /* ---------- perks ---------- */
 .perks{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;padding:0 clamp(14px,4vw,40px) 26px}
@@ -480,21 +486,120 @@ dialog.modal-full{width:min(1100px,96vw);max-height:90vh;overflow:auto}
    RESPONSIVE
    ============================================================ */
 @media (max-width:900px){
+  .strip{justify-content:flex-start;padding-inline:14px}
   .hero{grid-template-columns:1fr}
   .hero-art{display:none}
   .perks{grid-template-columns:repeat(2,1fr)}
   .mainnav{display:none}
   .delivery-banner .btn{margin-left:0}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
   .admin-tabs,.user-tabs{gap:4px}
   .admin-tab,.user-tab{padding:8px 12px;font-size:.78rem}
+  dialog.modal-full{max-height:calc(100dvh - 24px)}
 }
 @media (max-width:560px){
-  .topbar{gap:10px}
-  .searchbox input{width:90px}
-  .perks{grid-template-columns:1fr 1fr}
-  .admin-stats-grid,.user-stats{grid-template-columns:repeat(2,1fr)}
-  .form-grid{grid-template-columns:1fr}
+  .strip{font-size:.72rem;gap:28px}
+  .topbar{
+    gap:8px;
+    padding:8px 12px;
+  }
+  .brand-badge{width:38px;height:38px;border-radius:11px;font-size:1.2rem}
+  .brand-words{font-size:1.05rem}
+  .brand-words small{font-size:.56rem}
+  .topbar-actions{
+    width:100%;
+    margin-left:0;
+    gap:6px;
+  }
+  .topbar-actions .chipbtn,
+  .topbar-actions .iconbtn,
+  .topbar-actions .cartbtn{
+    min-height:42px;
+  }
+  .chipbtn{padding:8px 10px;font-size:.78rem}
+  .cartbtn{margin-left:auto;padding:8px 10px;font-size:.82rem}
+  .searchbox{
+    order:99;
+    flex:1 1 100%;
+    width:100%;
+    min-height:42px;
+  }
+  .searchbox input{width:100%;flex:1;font-size:16px}
+  .hero{padding:24px 12px 20px;gap:18px}
+  .hero-copy h1{font-size:clamp(2rem,10vw,2.65rem)}
+  .hero-sub{font-size:.95rem}
+  .hero-cta{display:grid;grid-template-columns:1fr;margin:18px 0 10px}
+  .hero-cta .btn{width:100%;min-height:48px}
+  .hero-note{line-height:1.8}
+  .perks{gap:8px;padding:0 12px 18px}
+  .perks>div{padding:12px 10px;font-size:.82rem}
+  .perks span{font-size:.72rem}
+  .delivery-banner{margin:0 12px 22px;padding:16px;gap:12px}
+  .delivery-emoji{font-size:2.2rem}
+  .delivery-banner>div{flex:1;min-width:200px}
+  .delivery-banner h2{font-size:1.25rem}
+  .delivery-banner .btn{width:100%;min-height:46px}
+  .shop{padding:8px 12px 24px}
+  .shop-head{align-items:flex-start}
+  .shop-head h2{font-size:1.75rem}
+  .shop-tools{margin-bottom:14px}
+  .catrow{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+  .catrow::-webkit-scrollbar{display:none}
+  .catrow .filter-chip{flex-shrink:0}
+  .toolrow{justify-content:space-between}
+  .sortlabel{margin-left:auto}
+  .sortlabel select{max-width:150px;font-size:.82rem}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .card{border-radius:12px}
+  .card-art{height:104px;font-size:2.7rem}
+  .card-body{padding:10px 10px 12px;gap:5px}
+  .card-name{font-size:.92rem}
+  .card-blurb{font-size:.72rem}
+  .card-foot{align-items:stretch;flex-direction:column}
+  .addbtn{width:100%;min-height:42px}
+  .card-fav{width:38px;height:38px}
+  .story{padding:8px 12px 30px}
+  .story-card{padding:22px 16px}
+  .footer{padding:18px 12px;flex-direction:column;gap:8px;font-size:.78rem}
+  .drawer{width:100vw;border-left:0;box-shadow:none}
+  .drawer-head,.drawer-foot{padding-left:14px;padding-right:14px}
+  .drawer-body{padding:12px 14px}
+  dialog.modal,
+  dialog.modal-wide,
+  dialog.modal-full{
+    width:calc(100vw - 20px);
+    max-width:none;
+    max-height:calc(100dvh - 20px);
+    margin:auto;
+    padding:20px 16px;
+  }
+  dialog.modal-full{width:calc(100vw - 12px);max-height:calc(100dvh - 12px)}
+  .modal h3{font-size:1.3rem}
+  .modal input:not([type=radio]),
+  .modal select,
+  .modal textarea{font-size:16px}
+  .payrow{flex-direction:column}
+  .couponrow{align-items:stretch}
+  .couponrow .btn{min-height:42px}
+  .bellpanel{top:64px;right:10px;width:calc(100vw - 20px)}
+  .toast{bottom:12px;width:calc(100vw - 24px);text-align:center}
   .table-wrap{margin:0 -16px}
+  .admin-stats-grid,.user-stats{grid-template-columns:repeat(2,1fr)}
+  .admin-tabs,.user-tabs{flex-wrap:nowrap;overflow-x:auto;padding-bottom:10px}
+  .admin-tab,.user-tab{flex-shrink:0;min-height:42px}
+  .stat-card,.user-stats .stat-card{padding:12px}
+  .stat-value,.user-stats .stat-value{font-size:1.35rem}
+  .wishlist-grid{grid-template-columns:1fr}
+  .wish-item{align-items:flex-start}
+  .wish-actions{flex-direction:column}
+  .form-grid{grid-template-columns:1fr}
+  .settings-grid{grid-template-columns:1fr}
   .order-detail-cards{grid-template-columns:1fr}
   .order-detail-hero{align-items:flex-start;flex-direction:column}
+  .order-detail-actions{align-items:stretch}
+  .order-detail-status{width:100%}
+  .order-detail-status select{width:100%;min-width:0}
+  .recent-order{flex-wrap:wrap}
+  .recent-order .status{min-width:0}
+  .owner-invite-result img{width:min(220px,70vw);height:auto}
 }

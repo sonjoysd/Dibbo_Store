@@ -131,6 +131,14 @@ function setupAuthModal() {
   }
   $("switchLogin").addEventListener("click", () => setMode("login"));
   $("switchRegister").addEventListener("click", () => setMode("register"));
+  $("accountPasswordToggle").addEventListener("click", () => {
+    const password = $("accountPassword");
+    const isVisible = password.type === "text";
+    password.type = isVisible ? "password" : "text";
+    $("accountPasswordToggle").textContent = isVisible ? "👁" : "🙈";
+    $("accountPasswordToggle").setAttribute("aria-label", isVisible ? "Show password" : "Hide password");
+    $("accountPasswordToggle").setAttribute("aria-pressed", String(!isVisible));
+  });
   $("forgotLink").addEventListener("click", (e) => { e.preventDefault(); showForgotModal(); });
   $("accountBtn").addEventListener("click", () => { setMode("login"); modal.showModal(); });
   $("accountForm").addEventListener("submit", async (e) => {
@@ -981,7 +989,12 @@ function renderAdminDashboard() {
         <span class="status st-${o.status.toLowerCase().replace(/\s/g, "")}">${esc(o.status)}</span>
         <span>${esc(o.customer_name)}</span>
         <span>${tk(o.total)}</span>
+        <button class="btn btn-mini addbtn" data-recent-order-detail="${esc(o.code)}">View</button>
       </div>`).join("");
+    document.querySelectorAll("[data-recent-order-detail]").forEach(b => b.addEventListener("click", () => {
+      const order = state.adminOrders.find(x => x.code === b.dataset.recentOrderDetail);
+      if (order) showOrderDetail(order);
+    }));
   }
 }
 

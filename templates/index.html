@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Dibbo Store — your family shop, around the corner</title>
 <meta name="description" content="Dibbo Store: groceries, fresh picks, snacks and home care for the whole family. Home delivery in 2–5 days.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧺</text></svg>">
@@ -209,7 +209,12 @@
   <form id="accountForm">
     <label id="nameField" hidden>Full name<input name="name" maxlength="100" autocomplete="name"></label>
     <label>Email<input name="email" type="email" required autocomplete="email"></label>
-    <label>Password<input name="password" type="password" required minlength="8" autocomplete="current-password" placeholder="min 8 characters"></label>
+    <label>Password
+      <span class="password-field">
+        <input id="accountPassword" name="password" type="password" required minlength="8" autocomplete="current-password" placeholder="min 8 characters">
+        <button class="password-toggle" id="accountPasswordToggle" type="button" aria-label="Show password" aria-pressed="false">👁</button>
+      </span>
+    </label>
     <p class="form-error" id="accountError" hidden></p>
     <button class="btn btn-primary btn-block" id="accountSubmit" type="submit">Log in →</button>
   </form>
